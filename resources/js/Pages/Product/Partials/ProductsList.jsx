@@ -1,10 +1,10 @@
 import React from 'react';
 import { Button, IconButton } from '@mui/material';
-import { Barcode, History, Star } from 'lucide-react';
+import { Barcode, History, Star, Trash2 } from 'lucide-react';
 import { Link, router } from '@inertiajs/react';
 import { useCurrencyFormatter } from '@/lib/currencyFormatter';
 
-const ProductsList = ({ products, handleProductEdit }) => {
+const ProductsList = ({ products, handleProductEdit, handleDeleteProduct }) => {
     const formatCurrency = useCurrencyFormatter();
     return (
         <ul className='faded-bottom no-scrollbar grid gap-2 overflow-auto pt-1 pb-1 w-full'>
@@ -27,6 +27,9 @@ const ProductsList = ({ products, handleProductEdit }) => {
                             </IconButton>
                             <IconButton onClick={()=>router.visit(`/product/${product.batch_id}/barcode-v2`)}>
                                 <Barcode size={20} />
+                            </IconButton>
+                            <IconButton onClick={() => handleDeleteProduct(product.id)}>
+                                <Trash2 size={20} color="red" />
                             </IconButton>
                         </div>
                     </div>

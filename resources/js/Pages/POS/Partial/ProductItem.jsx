@@ -18,9 +18,21 @@ export default function ProductItem({ product }) {
     const { addToCart, cartState } = useCart();
     const { setCartItemModalOpen, setSelectedCartItem } = useContext(SharedContext);
 
+    const isOutOfStock = product.is_stock_managed && product.quantity <= 0;
+
     return (
         <Card
             onClick={() => {
+                if (isOutOfStock && !return_sale) {
+                    Swal.fire({
+                        title: "Out of Stock",
+                        text: `Sorry, ${name} is currently out of stock.`,
+                        icon: "warning",
+                        timer: 2000,
+                        showConfirmButton: false,
+                    });
+                    return;
+                }
 
                 if (return_sale) {
                     product.quantity = -1
@@ -41,9 +53,38 @@ export default function ProductItem({ product }) {
                 setSelectedCartItem(product);
                 setCartItemModalOpen(true);
             }}
-            sx={{ height: '100%', position: 'relative' }}
+            sx={{
+                height: '100%',
+                position: 'relative',
+                opacity: (isOutOfStock && !return_sale) ? 0.6 : 1,
+                filter: (isOutOfStock && !return_sale) ? 'grayscale(0.5)' : 'none',
+                cursor: (isOutOfStock && !return_sale) ? 'not-allowed' : 'pointer',
+            }}
             elevation={1}
         >
+            {isOutOfStock && !return_sale && (
+                <Box
+                    sx={{
+                        position: 'absolute',
+                        top: '50%',
+                        left: '50%',
+                        transform: 'translate(-50%, -50%) rotate(-15deg)',
+                        backgroundColor: 'rgba(211, 47, 47, 0.9)',
+                        color: 'white',
+                        padding: '4px 8px',
+                        borderRadius: '4px',
+                        zIndex: 2,
+                        fontWeight: 'bold',
+                        fontSize: '0.75rem',
+                        border: '2px solid white',
+                        boxShadow: 3,
+                        pointerEvents: 'none',
+                        textAlign: 'center',
+                    }}
+                >
+                    OUT OF STOCK
+                </Box>
+            )}
             <CardMedia
                 sx={{ height: {xs:70, sm:100} }}
                 image={image_url ? image_url : productplaceholder}
@@ -57,8 +98,12 @@ export default function ProductItem({ product }) {
                     sx={{ lineHeight: "1.2rem" }}
                 >
                     {name}
-                    {/* - ({quantity}) */}
                 </Typography>
+                {product.is_stock_managed && (
+                    <Typography variant="caption" color={product.quantity <= 0 ? 'error' : 'textSecondary'}>
+                        Stock: {product.quantity}
+                    </Typography>
+                )}
             </CardContent>
             {price > 0 && (
                 <Box

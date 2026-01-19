@@ -62,7 +62,7 @@ class POSController extends Controller
         if (isset($filters['collection_id'])) {
             $query->join('collection_product', 'products.id', '=', 'collection_product.product_id')
                   ->where('collection_product.collection_id', $filters['collection_id']);
-        } 
+        }
         // Apply category filter if set (legacy/direct column)
         else if (isset($filters['category_id'])) {
             $query->where('products.category_id', $filters['category_id']);
@@ -405,23 +405,7 @@ class POSController extends Controller
             $sale = Sale::findOrFail($edit_sale_id);
             $sale->update($saleData);
 
-            // Restore stock
-            foreach ($sale->saleItems as $item) {
-                $product = Product::find($item->product_id);
-
-                if ($product->is_stock_managed) {
-                    $stock = ProductStock::where('store_id', $sale->store_id)
-                        ->where('batch_id', $item->batch_id)
-                        ->first();
-                    if ($stock) {
-                        $restoreQty = $item->quantity + ($item->free_quantity ?? 0);
-                        $stock->quantity += $restoreQty;
-                        $stock->save();
-                    }
-                }
-            }
-
-            // Update contact balance
+            // Update contact balance and delete cash logs before deleting transactions
             foreach ($sale->transactions as $transaction) {
                 if (in_array($transaction->payment_method, ['Account', 'Credit'])) {
                     Contact::where('id', $sale->contact_id)
@@ -433,8 +417,8 @@ class POSController extends Controller
                 }
             }
 
-            // Remove transactions and sale items
-            SaleItem::where('sale_id', $sale->id)->delete();
+            // Remove transactions and sale items (triggering observers)
+            $sale->saleItems()->each(fn($item) => $item->delete());
             Transaction::where('sales_id', $sale->id)->delete();
         } else {
             $sale = Sale::create($saleData);
@@ -451,6 +435,30 @@ class POSController extends Controller
         $charges = $request->input('charges', []);
         $paymentMethod = $request->input('payment_method', 'none');
         $payments = $request->payments;
+
+        // Stock Validation
+        $isReturn = $request->input('return_sale', false);
+        if (!$isReturn) {
+            foreach ($cartItems as $item) {
+                if ($item['is_stock_managed'] == 1) {
+                    $storeId = $request->input('store_id')
+                        ?? session('store_id')
+                        ?? (Auth::user() ? Auth::user()->store_id : 1);
+
+                    $stock = ProductStock::where('store_id', $storeId)
+                        ->where('batch_id', $item['batch_id'])
+                        ->first();
+
+                    $requiredQty = $item['quantity'] + ($item['free_quantity'] ?? 0);
+
+                    if (!$stock || $stock->quantity < $requiredQty) {
+                        return response()->json([
+                            'error' => "Insufficient stock for '{$item['name']}'. Available: " . ($stock ? $stock->quantity : 0)
+                        ], 422);
+                    }
+                }
+            }
+        }
 
         DB::beginTransaction();
         try {
@@ -537,43 +545,18 @@ class POSController extends Controller
                     'free_quantity' => isset($item['free_quantity']) ? $item['free_quantity'] : 0,
                 ]);
 
-                if ($item['is_stock_managed'] == 1) {
-                    $productStock = ProductStock::where('store_id', $sale->store_id)
-                        ->where('batch_id', $item['batch_id'])
-                        ->first();
-
-                    // Check if stock exists
-                    if ($productStock) {
-                         // Total deduction = sold qty + free qty
-                        $deduction = $item['quantity'] + ($item['free_quantity'] ?? 0);
-                        $productStock->quantity -= $deduction;
-
-                        // Ensure that stock doesn't go negative
-                        if ($productStock->quantity < 0) {
-                            $productStock->quantity = 0;
-                        }
-
-                        $productStock->save();
-                    } else {
-                        DB::rollBack();
-                        return response()->json(['error' => 'Stock for product not found in the specified store or batch'], 500);
-                    }
-                }
-
                 if ($item['product_type'] == 'reload') {
                     $validator = Validator::make($item, [
-                        'account_number' => 'required', // Account number must be required when product type is reload
+                        'account_number' => 'required',
                     ]);
 
                     if ($validator->fails()) {
-                        // If validation fails, return an error response
                         return response()->json([
                             'error' => 'Account number is required for reload product type.',
                             'messages' => $validator->errors(),
                         ], 400);
                     }
 
-                    // Create a ReloadAndBillMeta record with description 'reload'
                     ReloadAndBillMeta::create([
                         'sale_item_id' => $sale_item->id,
                         'transaction_type' => 'reload',

@@ -116,6 +116,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/getproducts/{store_id}', [ProductController::class, 'getProductsResponse'])->name('products.getproducts');
     Route::get('/product/{batch_id}/barcode', [ProductController::class, 'getBarcode'])->name('products.barcode');
     Route::get('/product/{batch_id}/barcode-v2', [ProductController::class, 'barcodeV2'])->name('products.barcode-v2');
+    Route::delete('/products/{id}', [ProductController::class, 'destroy'])->name('products.destroy');
     Route::get('/api/products/{product_id}/batches', [ProductController::class, 'getBatches'])->name('products.getBatches');
 
     Route::get('/pos', [POSController::class, 'index'])->name('pos.index');
@@ -214,6 +215,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('reports/{id}/customer', [ReportController::class, 'getCustomerReport'])->name('reports.customer');
     Route::get('reports/{id}/vendor', [ReportController::class, 'getVendorReport'])->name('reports.vendor');
     Route::get('reports/summary-report', [ReportController::class, 'getSummaryReport'])->name('reports.summary');
+    Route::get('reports/product-analytics', [ReportController::class, 'getProductAnalytics'])->name('reports.product-analytics');
 
     Route::get('/reloads', [ReloadController::class, 'index']);
     Route::post('/reloads/{id}/update', [ReloadController::class, 'update']);
@@ -228,7 +230,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/upload-v2', [UpgradeController::class, 'handleUploadV2'])->name('maintenance.upload');
 Route::get('/update', [UpgradeController::class, 'showUploadForm'])->name('upload.form');
     Route::post('/upload', [UpgradeController::class, 'handleUpload'])->name('upload.handle');
-    
+
     // Database Management Routes
     Route::get('/api/maintenance/database/tables', [UpgradeController::class, 'getDatabaseTables']);
     Route::get('/api/maintenance/database/migrations', [UpgradeController::class, 'getMigrationStatus']);

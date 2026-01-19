@@ -41,6 +41,8 @@ import ExpandMore from "@mui/icons-material/ExpandMore";
 import BadgeIcon from "@mui/icons-material/Badge";
 import ReceiptIcon from '@mui/icons-material/Receipt';
 import PermMediaIcon from '@mui/icons-material/PermMedia';
+import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import LeaderboardIcon from '@mui/icons-material/Leaderboard';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMoneyCheck, faFileInvoice, faBoxesStacked, faPercent } from "@fortawesome/free-solid-svg-icons";
 import infoshopLogo from "@/infoshop.png";
@@ -295,13 +297,29 @@ function AuthenticatedLayout({ header, children, ...props }) {
                     />
                 )}
                 {permissions.includes("sold-items") && (
-                    <NavItem
-                        href="/sold-items"
-                        icon={ShoppingCartCheckoutIcon}
-                        label="Sold Items"
-                        open={open}
-                        selected={isSelected("/sold-items")}
-                    />
+                    <>
+                        <NavItem
+                            href="/sold-items"
+                            icon={ShoppingCartCheckoutIcon}
+                            label="Sold Items"
+                            open={open}
+                            selected={isSelected("/sold-items")}
+                        />
+                        <NavItem
+                            href="/reports/product-analytics"
+                            icon={TrendingUpIcon}
+                            label="Product Analytics"
+                            open={open}
+                            selected={isSelected("/reports/product-analytics")}
+                        />
+                        <NavItem
+                            href="/reports/summary-report"
+                            icon={LeaderboardIcon}
+                            label="Summary Report"
+                            open={open}
+                            selected={isSelected("/reports/summary-report")}
+                        />
+                    </>
                 )}
                 {permissions.includes("purchases") && (
                     <NavItem

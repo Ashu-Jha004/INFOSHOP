@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Blade;
 use App\Models\Setting;
+use App\Models\SaleItem;
+use App\Observers\SaleItemObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -27,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        SaleItem::observe(SaleItemObserver::class);
         Vite::prefetch(concurrency: 3);
 
         // Initialize analytics tracking

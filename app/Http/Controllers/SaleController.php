@@ -349,22 +349,8 @@ class SaleController extends Controller
         try {
             $sale = Sale::findOrFail($id);
 
-            // Delete associated sale items
-            foreach ($sale->saleItems as $item) {
-
-                $product = Product::find($item->product_id);
-                // If the item affects stock, adjust the stock back
-                if ($product->is_stock_managed) {
-                    $productStock = ProductStock::where('store_id', $sale->store_id)
-                        ->where('batch_id', $item->batch_id)
-                        ->first();
-                    if ($productStock) {
-                        $productStock->quantity += $item->quantity;
-                        $productStock->save();
-                    }
-                }
-                $item->delete(); // Delete the sale item
-            }
+            // Delete associated sale items (triggering observers)
+            $sale->saleItems->each->delete();
 
             // Delete associated transactions
             foreach ($sale->transactions as $transaction) {
@@ -469,10 +455,10 @@ class SaleController extends Controller
             'sale_items.flat_discount',
             'sale_items.free_quantity',
             'products.name as product_name',
-            DB::raw("CASE 
-            WHEN products.product_type = 'reload' 
-            THEN reload_and_bill_metas.account_number 
-            ELSE NULL 
+            DB::raw("CASE
+            WHEN products.product_type = 'reload'
+            THEN reload_and_bill_metas.account_number
+            ELSE NULL
          END as account_number")
         )
             ->leftJoin('products', 'sale_items.product_id', '=', 'products.id')

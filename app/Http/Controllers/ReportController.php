@@ -18,6 +18,9 @@ use App\Models\SaleItem;
 use App\Models\User;
 use App\Models\Expense;
 use App\Models\SalaryRecord;
+use App\Models\Product;
+use App\Models\ProductStock;
+use App\Models\Collection;
 use Illuminate\Support\Facades\Auth;
 
 class ReportController extends Controller
@@ -48,10 +51,10 @@ class ReportController extends Controller
                 DB::raw('CASE WHEN cash_logs.amount > 0 THEN cash_logs.amount ELSE 0 END AS cash_in'),
                 DB::raw('CASE WHEN cash_logs.amount < 0 THEN ABS(cash_logs.amount) ELSE 0 END AS cash_out'),
                 DB::raw('
-                    CASE 
-                        WHEN cash_logs.source = "sales" THEN transactions.transaction_type 
-                        WHEN cash_logs.source = "purchases" THEN purchase_transactions.transaction_type 
-                        ELSE NULL 
+                    CASE
+                        WHEN cash_logs.source = "sales" THEN transactions.transaction_type
+                        WHEN cash_logs.source = "purchases" THEN purchase_transactions.transaction_type
+                        ELSE NULL
                     END AS transaction_type
                 ')
             )
@@ -524,6 +527,119 @@ class ReportController extends Controller
             'pageLabel' => 'Summary Report',
             'stores' => $stores,
             'report' => $report,
+        ]);
+    }
+
+    public function getProductAnalytics(Request $request)
+    {
+        $stores = Store::forCurrentUser()->select('id', 'name')->get();
+        $collections = Collection::select('id', 'name', 'collection_type')->get();
+
+        $start_date = $request->input('start_date', Carbon::now()->startOfMonth()->toDateString());
+        $end_date = $request->input('end_date', Carbon::today()->toDateString());
+        $store_id = $request->input('store', 'All');
+        $collection_id = $request->input('collection', 'All');
+
+        // Combined Product Sales Stats Query
+        $productStatsQuery = SaleItem::select(
+                'products.id as product_id',
+                'products.name',
+                DB::raw("COALESCE(products.sku, 'N/A') as sku"),
+                DB::raw('SUM(sale_items.quantity) as total_quantity'),
+                DB::raw('SUM((sale_items.unit_price - sale_items.discount) * sale_items.quantity) as total_revenue'),
+                DB::raw('SUM((sale_items.unit_price - sale_items.discount - sale_items.unit_cost) * sale_items.quantity) as total_profit')
+            )
+            ->join('products', 'sale_items.product_id', '=', 'products.id')
+            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->whereBetween('sales.sale_date', [$start_date, $end_date]);
+
+        if ($store_id !== 'All') {
+            $productStatsQuery->where('sales.store_id', $store_id);
+        }
+
+        if ($collection_id !== 'All') {
+            $productStatsQuery->join('collection_product', 'products.id', '=', 'collection_product.product_id')
+                ->where('collection_product.collection_id', $collection_id);
+        }
+
+        $analytics = $productStatsQuery->groupBy('products.id', 'products.name', 'products.sku')->get();
+
+        // 1. Top Selling (by quantity)
+        $topSelling = $analytics->sortByDesc('total_quantity')->take(10)->values();
+
+        // 2. Top Revenue (by total value)
+        $topRevenue = $analytics->sortByDesc('total_revenue')->take(10)->values();
+
+        // 3. Most Profitable
+        $topProfit = $analytics->sortByDesc('total_profit')->take(10)->values();
+
+        // 4. Slow Moving
+        $activeProductsQuery = Product::where('is_active', 1)->select('id', 'name', 'sku');
+        if ($collection_id !== 'All') {
+            $activeProductsQuery->join('collection_product', 'products.id', '=', 'collection_product.product_id')
+                ->where('collection_product.collection_id', $collection_id);
+        }
+        $activeProducts = $activeProductsQuery->get();
+
+        $slowMoving = $activeProducts->map(function($product) use ($analytics) {
+            $stat = $analytics->where('product_id', $product->id)->first();
+            return [
+                'name' => $product->name,
+                'sku' => $product->sku ?? 'N/A',
+                'total_quantity' => $stat ? (float)$stat->total_quantity : 0,
+                'total_revenue' => $stat ? (float)$stat->total_revenue : 0,
+            ];
+        })->sortBy('total_quantity')->take(15)->values();
+
+        // 5. Low Stock Items
+        $lowStockQuery = ProductStock::join('product_batches', 'product_stocks.batch_id', '=', 'product_batches.id')
+            ->join('products', 'product_batches.product_id', '=', 'products.id')
+            ->where('product_batches.is_active', 1)
+            ->where('products.is_stock_managed', 1)
+            ->where('product_stocks.quantity', '<=', DB::raw('products.alert_quantity'));
+
+        if ($store_id !== 'All') {
+            $lowStockQuery->where('product_stocks.store_id', $store_id);
+        }
+
+        $lowStock = $lowStockQuery->select('products.name', 'products.sku', 'product_stocks.quantity', 'products.alert_quantity')
+            ->get();
+
+        // 6. Collection/Brand Performance Analytics
+        $collectionPerformance = Collection::select(
+                'collections.id',
+                'collections.name',
+                'collections.collection_type',
+                DB::raw('SUM(sale_items.quantity) as total_quantity'),
+                DB::raw('SUM((sale_items.unit_price - sale_items.discount) * sale_items.quantity) as total_revenue')
+            )
+            ->join('collection_product', 'collections.id', '=', 'collection_product.collection_id')
+            ->join('products', 'collection_product.product_id', '=', 'products.id')
+            ->join('sale_items', 'products.id', '=', 'sale_items.product_id')
+            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
+            ->whereBetween('sales.sale_date', [$start_date, $end_date])
+            ->groupBy('collections.id', 'collections.name', 'collections.collection_type')
+            ->orderByDesc('total_revenue')
+            ->get();
+
+        return Inertia::render('Report/ProductAnalytics', [
+            'pageLabel' => 'Product Analytics',
+            'stores' => $stores,
+            'collections' => $collections,
+            'data' => [
+                'top_selling' => $topSelling,
+                'top_revenue' => $topRevenue,
+                'top_profit' => $topProfit,
+                'slow_moving' => $slowMoving,
+                'low_stock' => $lowStock,
+                'collection_performance' => $collectionPerformance,
+            ],
+            'filters' => [
+                'start_date' => $start_date,
+                'end_date' => $end_date,
+                'store' => $store_id,
+                'collection' => $collection_id,
+            ]
         ]);
     }
 }

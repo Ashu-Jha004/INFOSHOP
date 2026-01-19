@@ -20,6 +20,7 @@ import FindReplaceIcon from "@mui/icons-material/FindReplace";
 import HistoryIcon from '@mui/icons-material/History';
 import StarIcon from "@mui/icons-material/Star";
 import StarBorderIcon from "@mui/icons-material/StarBorder";
+import DeleteIcon from "@mui/icons-material/Delete";
 import { Barcode } from 'lucide-react';
 import BatchModal from "./Partials/BatchModal";
 import QuantityModal from "./Partials/QuantityModal";
@@ -35,7 +36,7 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import ProductsList from "./Partials/ProductsList";
 
-const productColumns = (handleProductEdit, onToggleFeatured, loadingBatchId) => [
+const productColumns = (handleProductEdit, onToggleFeatured, loadingBatchId, handleDeleteProduct) => [
     {
         field: "image_url",
         headerName: "Image",
@@ -190,6 +191,12 @@ const productColumns = (handleProductEdit, onToggleFeatured, loadingBatchId) => 
                     <Link href={`/quantity/${params.row.stock_id}/log`}>
                         <HistoryIcon color="primary" />
                     </Link>
+                    <IconButton
+                        size="small"
+                        onClick={() => handleDeleteProduct(params.row.id)}
+                    >
+                        <DeleteIcon color="error" />
+                    </IconButton>
                 </Box>
             );
         },
@@ -295,6 +302,30 @@ export default function Product({ products, stores, contacts }) {
         } finally {
             setLoadingBatchId(null);
         }
+    };
+
+    const handleDeleteProduct = (id) => {
+        Swal.fire({
+            title: "Are you sure?",
+            text: "This will soft-delete the product and all its batches/stocks. You cannot delete products with existing sales/purchases.",
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#d33",
+            cancelButtonColor: "#3085d6",
+            confirmButtonText: "Yes, delete it!",
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(`/products/${id}`, {
+                    onSuccess: (page) => {
+                         // The inertia response might be a redirect or a props update
+                         // Success message is usually handled by flash messages or on the backend
+                    },
+                    onError: (errors) => {
+                        Swal.fire("Error!", errors.message || "Failed to delete product. It might be in use.", "error");
+                    },
+                });
+            }
+        });
     };
 
     const refreshProducts = (urlOrBatch = window.location.pathname) => {
@@ -498,7 +529,7 @@ export default function Product({ products, stores, contacts }) {
                     >
                         <DataGrid
                             rows={dataProducts.data}
-                            columns={productColumns(handleProductEdit, onToggleFeatured, loadingBatchId)}
+                            columns={productColumns(handleProductEdit, onToggleFeatured, loadingBatchId, handleDeleteProduct)}
                             getRowId={(row) =>
                                 row.id + row.batch_number + row.store_id
                             }
@@ -521,7 +552,7 @@ export default function Product({ products, stores, contacts }) {
                     </Box>
                 )}
                 {isMobile && (
-                    <ProductsList products={dataProducts.data} handleProductEdit={handleProductEdit} />
+                    <ProductsList products={dataProducts.data} handleProductEdit={handleProductEdit} handleDeleteProduct={handleDeleteProduct} />
                 )}
                 <Grid
                     size={12}

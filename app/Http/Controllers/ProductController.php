@@ -44,6 +44,7 @@ class ProductController extends Controller
             DB::raw("COALESCE(product_stocks.quantity, '0') AS quantity"),
             'product_stocks.store_id',
             'products.alert_quantity',
+            'products.is_stock_managed',
             'product_batches.contact_id',
             'contacts.name as contact_name',
             'product_batches.discount',
@@ -707,5 +708,31 @@ class ProductController extends Controller
         return response()->json([
             'batches' => $batches,
         ]);
+    }
+
+    public function destroy($id)
+    {
+        $product = Product::findOrFail($id);
+
+        // Check if any batch of this product is used in sales or purchases
+        $batchIds = $product->batches()->pluck('id');
+
+        $saleItemCount = SaleItem::whereIn('batch_id', $batchIds)->count();
+        $purchaseItemCount = PurchaseItem::whereIn('batch_id', $batchIds)->count();
+
+        if ($saleItemCount > 0 || $purchaseItemCount > 0) {
+            return response()->json([
+                'message' => 'Cannot delete this product as it has existing sales (' . $saleItemCount . ') or purchase (' . $purchaseItemCount . ') records. You can deactivate it instead.',
+            ], 422);
+        }
+
+        // Delete associated records (Soft Delete)
+        $product->stocks()->delete();
+        $product->batches()->delete();
+        $product->delete();
+
+        return response()->json([
+            'message' => 'Product and associated records deleted successfully',
+        ], 200);
     }
 }
